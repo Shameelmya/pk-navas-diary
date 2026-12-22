@@ -1,3 +1,14 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+/* Phones: no text auto-resizing, no rubber-band pull that moves the whole app */
+html, body {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  overscroll-behavior: none;
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #18181b;
+}
+#root { height: 100%; }

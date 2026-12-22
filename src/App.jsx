@@ -6,7 +6,7 @@ import {
   Target, Settings, Download, Upload, Trash, LogOut, 
   StickyNote, Ban, Search, AlertCircle, ListTodo, CalendarCheck,
   History, Menu, FolderPlus, Folder, MoreVertical, Home, ChevronRight, ChevronLeft, FileText,
-  CheckSquare, Square, AlignLeft
+  CheckSquare, Square, AlignLeft, BookUser, ChevronDown
 } from 'lucide-react';
 
 import { initializeApp } from 'firebase/app';
@@ -149,6 +149,33 @@ const LeatherTexture = () => (
     <rect width="100%" height="100%" filter="url(#leatherNoise)"/>
   </svg>
 );
+// Pick a phone number from the phone's contacts (Android Chrome supports this; iPhone Safari does not, so the button hides there)
+const contactPickerSupported = () => typeof window !== 'undefined' && 'contacts' in navigator && 'ContactsManager' in window;
+const pickPhoneFromContacts = async () => {
+  try {
+    const res = await navigator.contacts.select(['name', 'tel'], { multiple: false });
+    if (!res || !res.length) return null;
+    const tel = (res[0].tel || []).find(Boolean);
+    if (!tel) return null;
+    return tel.replace(/[^\d+]/g, '');
+  } catch (err) { return null; }
+};
+const ContactPickButton = ({ onPick, className = '' }) => {
+  if (!contactPickerSupported()) return null;
+  return (
+    <button
+      type="button"
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={async (e) => { e.preventDefault(); e.stopPropagation(); const num = await pickPhoneFromContacts(); if (num) onPick(num); }}
+      className={`shrink-0 w-10 h-10 flex items-center justify-center rounded-xl text-[#B28A5A] bg-[#B28A5A]/10 hover:bg-[#B28A5A]/20 active:scale-90 transition-all ${className}`}
+      title="Add from contacts"
+      aria-label="Add from contacts"
+    >
+      <BookUser size={20} />
+    </button>
+  );
+};
+
 const AppleCalendarModal = ({ isOpen, onClose, initialDate, allData, onDateSelect, onAddEntry, onViewReminders, footerComponent, onToggleMode, activeEntryMenu, setActiveEntryMenu, loginRole, saveToFirebase, handleOpenModal, handleDelete }) => {
   const [currentViewDate, setCurrentViewDate] = useState(initialDate || new Date());
   const [selectedDate, setSelectedDate] = useState(initialDate || new Date());
@@ -359,6 +386,11 @@ const AppleCalendarModal = ({ isOpen, onClose, initialDate, allData, onDateSelec
                       <div className="flex-1">
                         <h3 className={`font-bold text-[15px] ${titleColor} ${e.completed ? 'line-through' : ''}`}>{e.content}</h3>
                         {e.time && <p className={`text-xs mt-1 font-medium ${timeColor} ${e.completed ? 'line-through' : ''}`}>{e.time}</p>}
+                        {e.phone && (
+                          <a href={`tel:${e.phone}`} onPointerDown={(evt) => evt.stopPropagation()} onClick={(evt) => evt.stopPropagation()} className={`inline-flex items-center gap-1.5 mt-1.5 text-[13px] font-semibold ${isSpecialEvent ? 'text-white' : 'text-blue-600'}`}>
+                            <Phone size={13} /> {e.phone}
+                          </a>
+                        )}
                       </div>
                       
                       <AnimatePresence>
@@ -435,7 +467,10 @@ export default function App() {
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
   // Modals & Forms
-  const [viewMode, setViewMode] = useState(() => localStorage.getItem('diary_view_mode') || 'diary');
+  const [viewMode, setViewMode] = useState(() => { try { return localStorage.getItem('navas_view_mode') || 'calendar'; } catch (err) { return 'calendar'; } });
+  const changeViewMode = (nm) => { setViewMode(nm); try { localStorage.setItem('navas_view_mode', nm); } catch (err) {} };
+  const effectiveViewMode = (loginRole === 'main' || loginRole === 'note') ? viewMode : 'diary';
+  const [keepSignedIn, setKeepSignedIn] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingEntryId, setEditingEntryId] = useState(null);
   const [newEntryText, setNewEntryText] = useState("");
@@ -529,7 +564,8 @@ export default function App() {
       setAllData(loadedData);
       setAppConfig(loadedConfig);
 
-      const savedRole = localStorage.getItem('diary_role');
+      let savedRole = null;
+      try { savedRole = localStorage.getItem('diary_role') || sessionStorage.getItem('diary_role'); } catch (err) {}
       if (savedRole === 'main') setLoginRole('main');
       else if (savedRole === 'sub') setLoginRole('sub');
       else if (savedRole === 'sub2') setLoginRole('sub2');
@@ -552,6 +588,11 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [quoteIndex, loginRole]);
 
+  useEffect(() => {
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', loginRole && effectiveViewMode === 'calendar' ? '#ffffff' : '#18181b');
+  }, [loginRole, effectiveViewMode]);
+
   const saveToFirebase = async (id, dataToSave) => {
     try {
       const docRef = doc(db, 'artifacts', PROJECT_ID, 'public', 'data', 'entries', id);
@@ -569,7 +610,11 @@ export default function App() {
   const handleLoginSubmit = (e) => {
     e.preventDefault();
     if (loginModal.role === 'main' && password === 'Navas@2026') {
-      setLoginRole('main'); localStorage.setItem('diary_role', 'main');
+      setLoginRole('main');
+      try {
+        if (keepSignedIn) { localStorage.setItem('diary_role', 'main'); sessionStorage.removeItem('diary_role'); }
+        else { localStorage.removeItem('diary_role'); sessionStorage.setItem('diary_role', 'main'); }
+      } catch (err) {}
       setLoginModal({ isOpen: false, role: null }); setPassword(""); setLoginError(false);
       playFlipSound();
     } else if (loginModal.role === 'sub' && (password === appConfig.psPassword || password === 'afsi@diary')) {
@@ -602,6 +647,7 @@ export default function App() {
     
     setLoginRole(null); 
     localStorage.removeItem('diary_role');
+    try { sessionStorage.removeItem('diary_role'); } catch (err) {}
     
     playFlipSound();
   };
@@ -940,7 +986,7 @@ export default function App() {
 
       <div className="relative z-20 flex flex-col items-center gap-6 px-6 text-center mt-12 sm:mt-20">
         <h1 
-          className="text-5xl sm:text-6xl font-normal drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]"
+          className="text-[clamp(1.9rem,10vw,3.75rem)] leading-tight whitespace-nowrap font-normal drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]"
           style={{ fontFamily: "'Berkshire Swash', cursive", background: "linear-gradient(to bottom, #fceabb, #f8b500)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}
         >
           MLA Diary {currentYear}
@@ -993,6 +1039,14 @@ export default function App() {
                     style={{ fontFamily: "'Sora', sans-serif" }} autoFocus
                   />
                   {loginError && <p className="text-red-400 text-xs font-medium">Incorrect password</p>}
+                  {loginModal.role === 'main' && (
+                    <button type="button" role="switch" aria-checked={keepSignedIn} onClick={() => setKeepSignedIn(v => !v)} className="flex items-center justify-between w-full px-1 py-1.5 text-left">
+                      <span className="text-[#e6d5b8] text-[14px]" style={{ fontFamily: "'Sora', sans-serif" }}>Keep me signed in</span>
+                      <span className={`relative shrink-0 w-11 h-6 rounded-full transition-colors ${keepSignedIn ? 'bg-[#d4af37]' : 'bg-white/20'}`}>
+                        <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${keepSignedIn ? 'translate-x-5' : ''}`} />
+                      </span>
+                    </button>
+                  )}
                   <button type="submit" className="w-full bg-gradient-to-r from-[#d4af37] to-[#b8860b] text-black font-bold py-3 rounded-xl mt-2 active:scale-95 transition-transform shadow-[0_0_15px_rgba(212,175,55,0.3)]">
                     Unlock Diary
                   </button>
@@ -1167,7 +1221,7 @@ export default function App() {
             {(loginRole === 'main' || loginRole === 'note') && (
               <>
                 <button 
-                  onPointerDown={() => { window.modeSwitchTimer = setTimeout(() => { const nm = viewMode === 'diary' ? 'calendar' : 'diary'; setViewMode(nm); localStorage.setItem('diary_view_mode', nm); }, 1500); }} 
+                  onPointerDown={() => { window.modeSwitchTimer = setTimeout(() => { changeViewMode(viewMode === 'diary' ? 'calendar' : 'diary'); if (window.navigator && window.navigator.vibrate) window.navigator.vibrate(40); }, 1500); }} 
                   onPointerUp={() => clearTimeout(window.modeSwitchTimer)} 
                   onPointerLeave={() => clearTimeout(window.modeSwitchTimer)} 
                   className="w-10 h-10 flex items-center justify-center rounded-full transition-all active:scale-90 relative text-[#B28A5A] hover:bg-black/5" 
@@ -1499,7 +1553,8 @@ export default function App() {
                     <option value="Medium">Medium Priority</option>
                     <option value="Low">Low Priority</option>
                   </select>
-                  <input type="tel" placeholder="Phone (Optional)" value={newTodo.phone} onChange={e => setNewTodo(p => ({...p, phone: e.target.value}))} className="flex-1 bg-white/80 border border-black/10 rounded-xl px-4 py-3 outline-none focus:border-[#B28A5A]" />
+                  <input type="tel" placeholder="Phone (Optional)" value={newTodo.phone} onChange={e => setNewTodo(p => ({...p, phone: e.target.value}))} className="flex-1 min-w-0 bg-white/80 border border-black/10 rounded-xl px-4 py-3 outline-none focus:border-[#B28A5A]" />
+                  <ContactPickButton onPick={(num) => setNewTodo(p => ({...p, phone: num}))} className="w-12 h-auto self-stretch" />
                 </div>
                 <button type="submit" className="bg-[#B28A5A] text-white py-3 rounded-xl font-bold mt-2 shadow-lg active:scale-95 transition-transform">Add Task</button>
               </form>
@@ -1568,7 +1623,10 @@ export default function App() {
               </div>
               <form onSubmit={handleAdd} className="relative z-10 flex flex-col gap-4">
                 <input placeholder="Event Details..." value={newEvent.content} onChange={e => setNewEvent(p => ({...p, content: e.target.value}))} className="bg-white/80 border border-black/10 rounded-xl px-4 py-3 outline-none focus:border-[#B28A5A]" autoFocus/>
-                <input type="tel" placeholder="Phone (Optional)" value={newEvent.phone} onChange={e => setNewEvent(p => ({...p, phone: e.target.value}))} className="w-full bg-white/80 border border-black/10 rounded-xl px-4 py-3 outline-none focus:border-[#B28A5A]" />
+                <div className="flex gap-3">
+                  <input type="tel" placeholder="Phone (Optional)" value={newEvent.phone} onChange={e => setNewEvent(p => ({...p, phone: e.target.value}))} className="flex-1 min-w-0 bg-white/80 border border-black/10 rounded-xl px-4 py-3 outline-none focus:border-[#B28A5A]" />
+                  <ContactPickButton onPick={(num) => setNewEvent(p => ({...p, phone: num}))} className="w-12 h-auto self-stretch" />
+                </div>
                 <button type="submit" className="bg-[#B28A5A] text-white py-3 rounded-xl font-bold mt-2 shadow-lg active:scale-95 transition-transform">Save Event</button>
               </form>
             </motion.div>
@@ -2359,7 +2417,7 @@ export default function App() {
     return (
       <motion.div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onPointerDown={(e) => e.stopPropagation()}>
         <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setIsModalOpen(false)} />
-        <motion.div className="relative w-full max-w-lg rounded-t-[2rem] sm:rounded-3xl overflow-hidden shadow-2xl flex flex-col" style={{ backgroundColor: COLORS.paper }} initial={{ y: "100%", opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: "100%", opacity: 0 }} transition={{ type: 'spring', damping: 28, stiffness: 300 }} onClick={(e) => e.stopPropagation()}>
+        <motion.div className="relative w-full max-w-lg max-h-[92dvh] rounded-t-[2rem] sm:rounded-3xl overflow-hidden shadow-2xl flex flex-col" style={{ backgroundColor: COLORS.paper }} initial={{ y: "100%", opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: "100%", opacity: 0 }} transition={{ type: 'spring', damping: 28, stiffness: 300 }} onClick={(e) => e.stopPropagation()}>
           <PaperTexture />
           <div className="flex items-start justify-between p-4 sm:p-5 border-b border-[#B28A5A]/20 relative z-10 bg-[#F7F3EA]/90 backdrop-blur-md">
             <div className="flex flex-col gap-2 relative z-20 min-w-[120px]">
@@ -2386,19 +2444,22 @@ export default function App() {
             </div>
           </div>
           
-          <div className="p-4 sm:p-6 relative z-10 flex-1 flex flex-col">
+          <div className="p-4 sm:p-6 relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain flex flex-col">
             
             {entryType !== 'note' && (
               <div className="flex flex-col gap-3 mb-4 bg-white/50 p-4 rounded-2xl border border-black/5 shadow-sm shrink-0">
                 {loginRole === 'sub' && entryType === 'diary' && !entryIsEvent ? (
                   <div className="flex items-center justify-between">
                      <span className="text-[13px] sm:text-[15px] font-bold text-[#B28A5A] uppercase tracking-wider">Time Slot</span>
-                     <select value={psTimeSlot} onChange={e => setPsTimeSlot(e.target.value)} className="appearance-none bg-white px-3 py-2 sm:py-2.5 rounded-xl font-bold text-[16px] sm:text-[18px] border border-black/10 outline-none text-[#1A1A1A] w-[220px]">
+                     <div className="relative shrink-0">
+                     <select value={psTimeSlot} onChange={e => setPsTimeSlot(e.target.value)} className="appearance-none bg-white pl-3 pr-10 py-2 sm:py-2.5 rounded-xl font-bold text-[16px] sm:text-[18px] border border-black/10 outline-none text-[#1A1A1A] w-[220px] max-w-[60vw]">
                         <option value="10:00 AM - 11:30 AM">10:00 AM - 11:30 AM</option>
                         <option value="11:30 AM - 1:00 PM">11:30 AM - 1:00 PM</option>
                         <option value="3:30 PM - 5:00 PM">3:30 PM - 5:00 PM</option>
                         <option value="5:00 PM - 6:00 PM">5:00 PM - 6:00 PM</option>
                      </select>
+                     <ChevronDown size={18} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[#B28A5A]" />
+                     </div>
                   </div>
                 ) : (
                   <>
@@ -2440,7 +2501,8 @@ export default function App() {
             
             <div className={`mt-4 flex items-center gap-3 border-b pb-2 shrink-0 ${entryType === 'diary' && !entryPhone.trim() ? 'border-red-300' : 'border-black/10'}`}>
               <Phone size={18} className={entryType === 'diary' && !entryPhone.trim() ? 'text-red-400' : 'text-black/30'} />
-              <input type="tel" placeholder={entryType === 'diary' ? 'Phone Number (Required) *' : 'Phone Number (Optional)'} value={entryPhone} onChange={(e) => setEntryPhone(e.target.value)} className="bg-transparent outline-none text-[15px] w-full placeholder:text-black/30 text-[#1A1A1A]" />
+              <input type="tel" placeholder={entryType === 'diary' ? 'Phone Number (Required) *' : 'Phone Number (Optional)'} value={entryPhone} onChange={(e) => setEntryPhone(e.target.value)} className="bg-transparent outline-none text-[16px] w-full min-w-0 placeholder:text-black/30 text-[#1A1A1A]" />
+              <ContactPickButton onPick={setEntryPhone} className="w-9 h-9" />
               {entryType === 'diary' && !entryPhone.trim() && <span className="text-red-400 text-[11px] font-bold shrink-0">Required</span>}
             </div>
             
@@ -2487,7 +2549,7 @@ export default function App() {
       <div className="absolute inset-0 bg-gradient-to-br from-[#1a1a1a] to-black opacity-90"/>
 
       <AnimatePresence>
-        {(loginRole === 'main' || loginRole === 'sub' || loginRole === 'note') && !activePanel && viewMode === 'diary' && (
+        {(loginRole === 'main' || loginRole === 'sub' || loginRole === 'note') && !activePanel && effectiveViewMode === 'diary' && (
           <motion.button 
             initial={{ scale: 0, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0, opacity: 0 }} 
             onClick={() => {
@@ -2521,7 +2583,7 @@ export default function App() {
                 </AnimatePresence>
               </div>
 
-              {viewMode === 'diary' && renderFooter()}
+              {effectiveViewMode === 'diary' && renderFooter()}
 
               <AnimatePresence>
                 {activePanel === 'reading' && <motion.div initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={{ type: "spring", damping: 25, stiffness: 200 }} className="absolute inset-0 z-[54]"><div className="absolute inset-0 bg-black/40" onClick={()=>setActivePanel(null)}/><ReadingPanel /></motion.div>}
@@ -2705,7 +2767,7 @@ export default function App() {
       </AnimatePresence>
 
       <AnimatePresence>
-        {viewMode === 'calendar' && (loginRole === 'main' || loginRole === 'note') && (
+        {effectiveViewMode === 'calendar' && (
           <AppleCalendarModal 
             isOpen={true} 
             onClose={() => {}} 
@@ -2715,7 +2777,7 @@ export default function App() {
             onAddEntry={(dateObj) => handleOpenModal(null, dateObj)}
             onViewReminders={() => setShowRemindersModal(true)}
             footerComponent={() => renderFooter(true)}
-            onToggleMode={() => { setViewMode('diary'); localStorage.setItem('diary_view_mode', 'diary'); }}
+            onToggleMode={() => { changeViewMode('diary'); if (window.navigator && window.navigator.vibrate) window.navigator.vibrate(40); }}
             activeEntryMenu={activeEntryMenu}
             setActiveEntryMenu={setActiveEntryMenu}
             loginRole={loginRole}
