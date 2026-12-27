@@ -176,7 +176,7 @@ const ContactPickButton = ({ onPick, className = '' }) => {
   );
 };
 
-const AppleCalendarModal = ({ isOpen, onClose, initialDate, allData, onDateSelect, onAddEntry, onViewReminders, footerComponent, onToggleMode, activeEntryMenu, setActiveEntryMenu, loginRole, saveToFirebase, handleOpenModal, handleDelete }) => {
+const AppleCalendarModal = ({ isOpen, onClose, initialDate, allData, onDateSelect, onAddEntry, onViewReminders, footerComponent, onToggleMode, activeEntryMenu, setActiveEntryMenu, loginRole, saveToFirebase, handleOpenModal, handleDelete, onCloseDay, onReopenDay }) => {
   const [currentViewDate, setCurrentViewDate] = useState(initialDate || new Date());
   const [selectedDate, setSelectedDate] = useState(initialDate || new Date());
   const holdTimer = useRef(null);
@@ -225,6 +225,9 @@ const AppleCalendarModal = ({ isOpen, onClose, initialDate, allData, onDateSelec
       return '';
     }
   };
+
+  const getClosedDay = (dateObj) => allData.find(e => e.type === 'closed_day' && e.dateStr === toLocalISODate(dateObj));
+  const canBlockDays = loginRole === 'main' || loginRole === 'note';
 
   const getEventsForDate = (dateObj) => {
     const ds = toLocalISODate(dateObj);
@@ -314,6 +317,7 @@ const AppleCalendarModal = ({ isOpen, onClose, initialDate, allData, onDateSelec
               const events = getEventsForDate(dateObj);
               const hijriText = getHijriText(dateObj);
               const isWeekend = dateObj.getDay() === 0 || dateObj.getDay() === 6;
+              const isBlocked = !!getClosedDay(dateObj);
 
               return (
                 <button 
@@ -321,11 +325,11 @@ const AppleCalendarModal = ({ isOpen, onClose, initialDate, allData, onDateSelec
                   onClick={() => setSelectedDate(dateObj)}
                   className="flex flex-col items-center justify-start h-[52px] relative group w-full"
                 >
-                  <div className={`w-10 h-10 flex flex-col items-center justify-center rounded-full transition-colors ${isSelected ? 'bg-black text-white' : isToday ? 'text-red-500' : isWeekend ? 'text-gray-400' : 'text-black'}`}>
+                  <div className={`w-10 h-10 flex flex-col items-center justify-center rounded-full transition-colors ${isSelected ? (isBlocked ? 'bg-red-600 text-white' : 'bg-black text-white') : isBlocked ? 'bg-red-100 text-red-700' : isToday ? 'text-red-500' : isWeekend ? 'text-gray-400' : 'text-black'}`}>
                     <span className="text-[22px] font-bold leading-none" style={{ letterSpacing: '-0.02em' }}>
                       {dateObj.getDate()}
                     </span>
-                    <span className={`text-[9px] mt-0.5 leading-none ${isSelected ? 'text-white/80' : 'text-gray-400 font-bold'}`} style={{ fontFamily: "'Noto Sans Malayalam', sans-serif" }}>
+                    <span className={`text-[9px] mt-0.5 leading-none ${isSelected ? 'text-white/80' : isBlocked ? 'text-red-500/80 font-bold' : 'text-gray-400 font-bold'}`} style={{ fontFamily: "'Noto Sans Malayalam', sans-serif" }}>
                       {hijriText}
                     </span>
                   </div>
@@ -342,7 +346,30 @@ const AppleCalendarModal = ({ isOpen, onClose, initialDate, allData, onDateSelec
           </div>
         </div>
 
-        <div className="border-t border-gray-100 bg-gray-50 min-h-[200px] p-4 pb-20">
+        {(() => { const selClosed = getClosedDay(selectedDate); return (
+        <div className={`border-t min-h-[200px] p-4 pb-20 transition-colors ${selClosed ? 'border-red-100 bg-[#FFF0F0]' : 'border-gray-100 bg-gray-50'}`}>
+          <div className="flex items-center justify-between gap-3 mb-4 min-h-[36px]">
+            <span className={`text-[13px] font-bold uppercase tracking-wider ${selClosed ? 'text-red-700/70' : 'text-gray-400'}`}>
+              {new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).format(selectedDate)}
+            </span>
+            {canBlockDays && onCloseDay && (
+              selClosed ? (
+                <button type="button" onClick={(ev) => { ev.stopPropagation(); onReopenDay && onReopenDay(selClosed.id); }} className="flex items-center gap-1.5 px-3 h-9 rounded-full text-[13px] font-semibold text-red-700 bg-white border border-red-200 active:scale-95 transition-transform">
+                  <Ban size={15} /> Reopen day
+                </button>
+              ) : (
+                <button type="button" onClick={(ev) => { ev.stopPropagation(); onCloseDay(selectedDate); }} className="flex items-center gap-1.5 px-3 h-9 rounded-full text-[13px] font-semibold text-red-600 bg-white border border-gray-200 active:scale-95 transition-transform">
+                  <Ban size={15} /> Block day
+                </button>
+              )
+            )}
+          </div>
+          {selClosed && (
+            <div className="flex items-start gap-3 mb-5 p-4 rounded-2xl bg-red-600 text-white shadow-sm">
+              <Ban size={20} className="shrink-0 mt-0.5" />
+              <p className="text-[17px] font-bold leading-snug break-words">{selClosed.content}</p>
+            </div>
+          )}
           {selectedDateEvents.length > 0 ? (
             <div className="space-y-6">
               {(() => {
@@ -441,9 +468,10 @@ const AppleCalendarModal = ({ isOpen, onClose, initialDate, allData, onDateSelec
               })()}
             </div>
           ) : (
-             <div className="text-center text-gray-400 mt-8 font-medium">No Events</div>
+             !selClosed && <div className="text-center text-gray-400 mt-8 font-medium">No Events</div>
           )}
         </div>
+        ); })()}
       </div>
 
       {footerComponent && footerComponent()}
@@ -500,6 +528,7 @@ export default function App() {
   const [closeDayModal, setCloseDayModal] = useState(false);
   const [uncloseDayModal, setUncloseDayModal] = useState(null);
   const [closeDayReason, setCloseDayReason] = useState("");
+  const [closeDayTarget, setCloseDayTarget] = useState(null);
   const [uncheckConfirmEntry, setUncheckConfirmEntry] = useState(null);
   const uncheckTimerRef = useRef(null);
 
@@ -917,7 +946,8 @@ export default function App() {
 
   const handleCloseDay = async () => {
     if (!closeDayReason.trim()) return;
-    const targetDateStr = toLocalISODate(currentDate);
+    const targetDateStr = toLocalISODate(closeDayTarget || currentDate);
+    if (allData.some(e => e.type === 'closed_day' && e.dateStr === targetDateStr)) { setCloseDayModal(false); setCloseDayReason(""); setCloseDayTarget(null); return; }
     const newId = generateId();
     await saveToFirebase(newId, {
       id: newId,
@@ -928,6 +958,7 @@ export default function App() {
     });
     setCloseDayModal(false);
     setCloseDayReason("");
+    setCloseDayTarget(null);
   };
 
   const handleDelete = async (id, targetDateStr = null) => {
@@ -2712,7 +2743,7 @@ export default function App() {
               <input type="text" placeholder="Reason (e.g. Legislative Assembly)" value={closeDayReason} onChange={e=>setCloseDayReason(e.target.value)} className="w-full bg-white border border-red-200 rounded-xl px-4 py-3 outline-none focus:border-red-500 mb-4 text-[#1A1A1A]" autoFocus />
               <div className="flex flex-col gap-2">
                 <button onClick={handleCloseDay} disabled={!closeDayReason.trim()} className="py-3 rounded-xl bg-red-500 text-white font-bold transition-colors disabled:opacity-50">Confirm Close Day</button>
-                <button onClick={() => {setCloseDayModal(false); setCloseDayReason("");}} className="py-2 text-sm text-red-900/60 hover:text-red-900">Cancel</button>
+                <button onClick={() => {setCloseDayModal(false); setCloseDayReason(""); setCloseDayTarget(null);}} className="py-2 text-sm text-red-900/60 hover:text-red-900">Cancel</button>
               </div>
             </div>
           </motion.div>
@@ -2784,6 +2815,8 @@ export default function App() {
             saveToFirebase={saveToFirebase}
             handleOpenModal={handleOpenModal}
             handleDelete={handleDelete}
+            onCloseDay={(d) => { setCloseDayTarget(d); setCloseDayReason(""); setCloseDayModal(true); }}
+            onReopenDay={(id) => setUncloseDayModal(id)}
           />
         )}
       </AnimatePresence>
