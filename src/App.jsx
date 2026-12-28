@@ -286,7 +286,7 @@ const AppleCalendarModal = ({ isOpen, onClose, initialDate, allData, onDateSelec
             className="text-black hover:text-gray-600"
             title="Switch View Mode (Hold 1.5s)"
           ><Menu size={22} /></button>
-          <button onClick={() => { const d = new Date(); setCurrentViewDate(d); setSelectedDate(d); }} className="text-red-500 font-bold text-[17px]">Today</button>
+          <button onClick={() => { const d = new Date(); setCurrentViewDate(d); setSelectedDate(d); }} className="text-blue-600 font-bold text-[17px]">Today</button>
           <button onClick={onViewReminders} className="text-black hover:text-gray-600"><Bell size={22} /></button>
           <button onClick={() => onAddEntry(selectedDate)} className="text-black hover:text-gray-600"><Plus size={28} strokeWidth={2.5} /></button>
         </div>
@@ -325,11 +325,11 @@ const AppleCalendarModal = ({ isOpen, onClose, initialDate, allData, onDateSelec
                   onClick={() => setSelectedDate(dateObj)}
                   className="flex flex-col items-center justify-start h-[52px] relative group w-full"
                 >
-                  <div className={`w-10 h-10 flex flex-col items-center justify-center rounded-full transition-colors ${isSelected ? (isBlocked ? 'bg-red-600 text-white' : 'bg-black text-white') : isBlocked ? 'bg-red-100 text-red-700' : isToday ? 'text-red-500' : isWeekend ? 'text-gray-400' : 'text-black'}`}>
+                  <div className={`w-10 h-10 flex flex-col items-center justify-center rounded-full transition-colors ${isSelected ? (isBlocked ? 'bg-red-600 text-white' : isToday ? 'bg-blue-600 text-white' : 'bg-black text-white') : isBlocked ? 'bg-red-100 text-red-700' : isToday ? 'bg-blue-100 text-blue-700' : isWeekend ? 'text-gray-400' : 'text-black'} ${isToday && isBlocked ? 'ring-2 ring-blue-500 ring-offset-1' : ''}`}>
                     <span className="text-[22px] font-bold leading-none" style={{ letterSpacing: '-0.02em' }}>
                       {dateObj.getDate()}
                     </span>
-                    <span className={`text-[9px] mt-0.5 leading-none ${isSelected ? 'text-white/80' : isBlocked ? 'text-red-500/80 font-bold' : 'text-gray-400 font-bold'}`} style={{ fontFamily: "'Noto Sans Malayalam', sans-serif" }}>
+                    <span className={`text-[9px] mt-0.5 leading-none ${isSelected ? 'text-white/80' : isBlocked ? 'text-red-500/80 font-bold' : isToday ? 'text-blue-600/80 font-bold' : 'text-gray-400 font-bold'}`} style={{ fontFamily: "'Noto Sans Malayalam', sans-serif" }}>
                       {hijriText}
                     </span>
                   </div>
